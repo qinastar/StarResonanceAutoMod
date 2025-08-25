@@ -26,6 +26,7 @@
 - `--match-count <数量>` 或 `-mc <数量>`: 模组需要包含的指定词条数量 (默认: 1)
 - `--use-last-data` 或 `-uld`: 使用 `data/latest_vdata.bin` 直接解析并跳过抓包
 - `--select-data` 或 `-sd`: 从 `data` 目录列出历史数据文件，输入编号选择并跳过抓包
+- `--maximize-level6` 或 `-ml6`: 最高等级组合模式，尽可能让更多词条达到等级6（+20链接）
 
 ### 使用示例
 
@@ -53,6 +54,9 @@ python star_railway_monitor.py -uld -c 全部
 
 # 交互选择 data 目录的某个数据文件（跳过抓包）
 python star_railway_monitor.py -sd -c 攻击
+
+# 等级6优先（尽可能把词条堆到+20）
+python star_railway_monitor.py -ml6 -a -c 全部
 ```
 
 python 主程序接口为 `star_railway_monitor.py`

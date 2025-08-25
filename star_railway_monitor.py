@@ -24,7 +24,7 @@ class StarResonanceMonitor:
     """星痕共鸣监控器"""
     
     def __init__(self, interface_index: int = None, category: str = "全部", attributes: List[str] = None, 
-                 exclude_attributes: List[str] = None, match_count: int = 1):
+                 exclude_attributes: List[str] = None, match_count: int = 1, maximize_level6: bool = False):
         """
         初始化监控器
         
@@ -41,6 +41,7 @@ class StarResonanceMonitor:
         self.exclude_attributes = exclude_attributes or []
         self.match_count = match_count
         self.is_running = False
+        self.maximize_level6 = maximize_level6
         
         # 获取网络接口信息
         self.interfaces = get_network_interfaces()
@@ -119,7 +120,8 @@ class StarResonanceMonitor:
                     category=self.category, 
                     attributes=self.attributes, 
                     exclude_attributes=self.exclude_attributes,
-                    match_count=self.match_count
+                    match_count=self.match_count,
+                    maximize_level6=self.maximize_level6
                 )
                     
         except Exception as e:
@@ -189,6 +191,8 @@ def main():
                        help='指定要排除的属性词条 (例如: 特攻治疗加持 专精治疗加持)')
     parser.add_argument('--match-count', '-mc', type=int, default=1,
                        help='模组需要包含的指定词条数量 (默认: 1)')
+    parser.add_argument('--maximize-level6', '-ml6', action='store_true',
+                       help='优先使尽可能多的属性达到等级6(20链接)，改用等级6优先优化算法')
     parser.add_argument('--use-last-data', '-uld', action='store_true',
                        help='使用 data/latest_vdata.bin 作为输入，跳过抓包')
     parser.add_argument('--select-data', '-sd', action='store_true',
@@ -215,7 +219,8 @@ def main():
                 category=args.category,
                 attributes=args.attributes,
                 exclude_attributes=args.exclude_attributes,
-                match_count=args.match_count
+                match_count=args.match_count,
+                maximize_level6=args.maximize_level6
             )
             return
         else:
@@ -244,7 +249,8 @@ def main():
                             category=args.category,
                             attributes=args.attributes,
                             exclude_attributes=args.exclude_attributes,
-                            match_count=args.match_count
+                            match_count=args.match_count,
+                            maximize_level6=args.maximize_level6
                         )
                         return
                     else:
@@ -313,7 +319,8 @@ def main():
         category=args.category,
         attributes=args.attributes,
         exclude_attributes=args.exclude_attributes,
-        match_count=args.match_count
+        match_count=args.match_count,
+        maximize_level6=args.maximize_level6
     )
     
     try:

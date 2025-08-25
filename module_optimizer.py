@@ -270,8 +270,33 @@ class ModuleOptimizer:
         score = 0.9 * high_level_score + 0.05 * total_value - 0.05 * total_waste
         
         return score, attr_breakdown
+
+    def calculate_level6_score(self, modules: List[ModuleInfo]) -> Tuple[float, Dict[str, int]]:
+        """等级6优先评分
+        目标：尽可能多的属性达到等级6（阈值20），其次减少浪费并提升总值。
+        评分由三部分组成：
+        - 主目标：达到 level6 的属性数（权重大）
+        - 次目标：距离 level6 的接近度（sum(min(value,20)/20)）
+        - 轻微惩罚：超过20的浪费（sum(max(value-20,0))）
+        """
+        # 计算属性分布
+        attr_breakdown = {}
+        for module in modules:
+            for part in module.parts:
+                attr_name = part.name
+                if attr_name in attr_breakdown:
+                    attr_breakdown[attr_name] += part.value
+                else:
+                    attr_breakdown[attr_name] = part.value
+
+        level6_count = sum(1 for v in attr_breakdown.values() if v >= 20)
+        proximity = sum(min(v, 20) / 20.0 for v in attr_breakdown.values())
+        waste = sum(max(v - 20, 0) for v in attr_breakdown.values())
+
+        score = level6_count * 1000.0 + proximity * 10.0 - waste * 1.0
+        return score, attr_breakdown
     
-    def greedy_construct_solution(self, modules: List[ModuleInfo]) -> ModuleSolution:
+    def greedy_construct_solution(self, modules: List[ModuleInfo], maximize_level6: bool = False) -> ModuleSolution:
         """初始值构造
         
         Args:
@@ -296,7 +321,10 @@ class ModuleOptimizer:
                     continue
                 
                 test_modules = current_modules + [module]
-                score, _ = self.calculate_combat_power(test_modules)
+                if maximize_level6:
+                    score, _ = self.calculate_level6_score(test_modules)
+                else:
+                    score, _ = self.calculate_combat_power(test_modules)
                 
                 candidates.append(module)
                 candidate_scores.append(score)
@@ -317,7 +345,10 @@ class ModuleOptimizer:
             current_modules.append(best_module)
         
         # 计算最终评分
-        final_score, attr_breakdown = self.calculate_combat_power(current_modules)
+        if maximize_level6:
+            final_score, attr_breakdown = self.calculate_level6_score(current_modules)
+        else:
+            final_score, attr_breakdown = self.calculate_combat_power(current_modules)
         
         return ModuleSolution(
             modules=current_modules,
@@ -325,7 +356,7 @@ class ModuleOptimizer:
             attr_breakdown=attr_breakdown
         )
     
-    def local_search_improve(self, solution: ModuleSolution, all_modules: List[ModuleInfo]) -> ModuleSolution:
+    def local_search_improve(self, solution: ModuleSolution, all_modules: List[ModuleInfo], maximize_level6: bool = False) -> ModuleSolution:
         """局部搜索改进解
         
         Args:
@@ -353,7 +384,10 @@ class ModuleOptimizer:
                     new_modules = best_solution.modules.copy()
                     new_modules[i] = new_module
                     
-                    new_score, new_attr_breakdown = self.calculate_combat_power(new_modules)
+                    if maximize_level6:
+                        new_score, new_attr_breakdown = self.calculate_level6_score(new_modules)
+                    else:
+                        new_score, new_attr_breakdown = self.calculate_combat_power(new_modules)
                     
                     if new_score > best_solution.score:
                         best_solution = ModuleSolution(
@@ -373,7 +407,7 @@ class ModuleOptimizer:
         
         return best_solution
     
-    def optimize_modules(self, modules: List[ModuleInfo], category: ModuleCategory, top_n: int = 40) -> List[ModuleSolution]:
+    def optimize_modules(self, modules: List[ModuleInfo], category: ModuleCategory, top_n: int = 40, maximize_level6: bool = False) -> List[ModuleSolution]:
         """优化模组搭配
         
         Args:
@@ -414,12 +448,12 @@ class ModuleOptimizer:
             attempts += 1
             
             # 贪心构造初始解
-            initial_solution = self.greedy_construct_solution(candidate_modules)
+            initial_solution = self.greedy_construct_solution(candidate_modules, maximize_level6=maximize_level6)
             if not initial_solution:
                 continue
             
             # 局部搜索
-            improved_solution = self.local_search_improve(initial_solution, candidate_modules)
+            improved_solution = self.local_search_improve(initial_solution, candidate_modules, maximize_level6=maximize_level6)
             
             # 去重
             improved_module_ids = tuple(sorted([module.uuid for module in improved_solution.modules]))
@@ -437,7 +471,7 @@ class ModuleOptimizer:
         
         return result
     
-    def print_solution_details(self, solution: ModuleSolution, rank: int):
+    def print_solution_details(self, solution: ModuleSolution, rank: int, maximize_level6: bool = False):
         """打印解详细信息
         
         Args:
@@ -455,8 +489,15 @@ class ModuleOptimizer:
         print(f"总属性值: {total_value}")
         self._log_result(f"总属性值: {total_value}")
         
-        print(f"战斗力: {solution.score:.2f}")
-        self._log_result(f"战斗力: {solution.score:.2f}")
+        if maximize_level6:
+            level6_count = sum(1 for v in solution.attr_breakdown.values() if v >= 20)
+            print(f"等级6条目数: {level6_count}")
+            self._log_result(f"等级6条目数: {level6_count}")
+            print(f"评分: {solution.score:.2f}")
+            self._log_result(f"评分: {solution.score:.2f}")
+        else:
+            print(f"战斗力: {solution.score:.2f}")
+            self._log_result(f"战斗力: {solution.score:.2f}")
         
         print("\n模组列表:")
         self._log_result("\n模组列表:")
@@ -474,7 +515,8 @@ class ModuleOptimizer:
     def optimize_and_display(self, 
                            modules: List[ModuleInfo], 
                            category: ModuleCategory = ModuleCategory.ALL,
-                           top_n: int = 40):
+                           top_n: int = 40,
+                           maximize_level6: bool = False):
         """优化并显示结果
         
         Args:
@@ -488,13 +530,14 @@ class ModuleOptimizer:
         print(f"\n{'='*50}")
         self._log_result(f"\n{'='*50}")
         
-        print(f"模组搭配优化 - {category.value}类型")
-        self._log_result(f"模组搭配优化 - {category.value}类型")
+        title_suffix = " (等级6优先)" if maximize_level6 else ""
+        print(f"模组搭配优化 - {category.value}类型{title_suffix}")
+        self._log_result(f"模组搭配优化 - {category.value}类型{title_suffix}")
         
         print(f"{'='*50}")
         self._log_result(f"{'='*50}")
         
-        optimal_solutions = self.optimize_modules(modules, category, top_n)
+        optimal_solutions = self.optimize_modules(modules, category, top_n, maximize_level6=maximize_level6)
         
         if not optimal_solutions:
             print(f"未找到{category.value}类型的有效搭配")
@@ -505,7 +548,7 @@ class ModuleOptimizer:
         self._log_result(f"\n找到{len(optimal_solutions)}个最优搭配:")
         
         for i, solution in enumerate(optimal_solutions, 1):
-            self.print_solution_details(solution, i)
+            self.print_solution_details(solution, i, maximize_level6=maximize_level6)
         
         # 显示统计信息
         print(f"\n{'='*50}")

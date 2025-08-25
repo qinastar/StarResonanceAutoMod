@@ -24,7 +24,8 @@ class ModuleParser:
         self.logger = logger
     
     def parse_module_info(self, v_data: CharSerialize, category: str = "全部", attributes: List[str] = None, 
-                         exclude_attributes: List[str] = None, match_count: int = 1):
+                         exclude_attributes: List[str] = None, match_count: int = 1,
+                         maximize_level6: bool = False):
         """
         解析模组信息
 
@@ -94,7 +95,7 @@ class ModuleParser:
                 filtered_modules = modules
             
             # 筛选最优模组
-            self._optimize_module_combinations(filtered_modules, category)
+            self._optimize_module_combinations(filtered_modules, category, maximize_level6=maximize_level6)
         
         return modules
     
@@ -140,7 +141,7 @@ class ModuleParser:
         
         return filtered_modules
     
-    def _optimize_module_combinations(self, modules: List[ModuleInfo], category: str):
+    def _optimize_module_combinations(self, modules: List[ModuleInfo], category: str, maximize_level6: bool = False):
         """筛选模组并展示
         
         Args:
@@ -161,7 +162,7 @@ class ModuleParser:
             target_category = category_map.get(category, ModuleCategory.ALL)
             
             optimizer = ModuleOptimizer()
-            optimizer.optimize_and_display(modules, target_category, top_n=40)
+            optimizer.optimize_and_display(modules, target_category, top_n=40, maximize_level6=maximize_level6)
             
             # 模组筛选完成后自动退出程序
             self.logger.info("=== 模组筛选完成，准备退出程序 ===")
