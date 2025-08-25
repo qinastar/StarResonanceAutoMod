@@ -24,6 +24,8 @@
 - `--attributes <属性1> <属性2> ...` 或 `-attr <属性1> <属性2> ...`: 指定要筛选的属性词条
 - `--exclude-attributes <属性1> <属性2> ...` 或 `-exattr <属性1> <属性2> ...`: 指定要排除的属性词条
 - `--match-count <数量>` 或 `-mc <数量>`: 模组需要包含的指定词条数量 (默认: 1)
+- `--use-last-data` 或 `-uld`: 使用 `data/latest_vdata.bin` 直接解析并跳过抓包
+- `--select-data` 或 `-sd`: 从 `data` 目录列出历史数据文件，输入编号选择并跳过抓包
 
 ### 使用示例
 
@@ -45,6 +47,12 @@
 
 # 指定网络接口并启用调试模式
 .\StarResonanceAutoMod.exe --interface 0 --debug
+
+# 使用最近一次抓到的数据（跳过抓包）
+python star_railway_monitor.py -uld -c 全部
+
+# 交互选择 data 目录的某个数据文件（跳过抓包）
+python star_railway_monitor.py -sd -c 攻击
 ```
 
 python 主程序接口为 `star_railway_monitor.py`
@@ -58,6 +66,12 @@ pip install -r requirements.txt
 ```python
 python star_railway_monitor.py -a
 ```
+
+### 离线/本地数据说明
+
+- 程序在收到有效的 `SyncContainerData.VData` 后，会将其保存为 `data/latest_vdata.bin`，仅保留该单一文件；每次新的扫描会覆盖它。
+- 使用 `-uld` 可直接解析上一次保存的数据；使用 `-sd` 会列出 `data` 目录内的所有文件并交互选择解析。
+- 离线模式仍遵循 `-c/-attr/-exattr/-mc` 的筛选与优化参数。
 
 ### 注意事项
 

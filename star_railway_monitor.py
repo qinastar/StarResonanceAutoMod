@@ -14,6 +14,7 @@ from module_parser import ModuleParser
 from module_types import ModuleInfo
 from packet_capture import PacketCapture
 from network_interface_util import get_network_interfaces, select_network_interface
+from BlueProtobuf_pb2 import CharSerialize
 
 # 获取日志器
 logger = get_logger(__name__)
@@ -108,6 +109,11 @@ class StarResonanceMonitor:
             # 解析模组信息
             v_data = data.get('v_data')
             if v_data:
+                # 保存为最新数据，仅保留一份
+                try:
+                    save_vdata_to_file(v_data)
+                except Exception as save_err:
+                    logger.debug(f"保存最新数据失败: {save_err}")
                 self.module_parser.parse_module_info(
                     v_data=v_data, 
                     category=self.category, 
@@ -121,6 +127,52 @@ class StarResonanceMonitor:
             
 
             
+
+def ensure_data_dir() -> str:
+    """确保 data 目录存在，返回路径"""
+    data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
+    if not os.path.exists(data_dir):
+        os.makedirs(data_dir)
+    return data_dir
+
+
+def save_vdata_to_file(v_data: CharSerialize, path: Optional[str] = None) -> str:
+    """将 CharSerialize 保存为二进制文件，仅保留 latest_vdata.bin 一份"""
+    data_dir = ensure_data_dir()
+    file_path = path or os.path.join(data_dir, 'latest_vdata.bin')
+    with open(file_path, 'wb') as f:
+        f.write(v_data.SerializeToString())
+    logger.debug(f"已写入最新数据: {file_path}")
+    return file_path
+
+
+def load_vdata_from_file(path: str) -> Optional[CharSerialize]:
+    """从文件加载 CharSerialize"""
+    if not os.path.exists(path):
+        logger.error(f"数据文件不存在: {path}")
+        return None
+    try:
+        with open(path, 'rb') as f:
+            data = f.read()
+        v_data = CharSerialize()
+        v_data.ParseFromString(data)
+        return v_data
+    except Exception as e:
+        logger.error(f"读取数据文件失败: {e}")
+        return None
+
+
+def list_data_files() -> List[str]:
+    """列出 data 目录下的可用数据文件，按修改时间降序"""
+    data_dir = ensure_data_dir()
+    files = []
+    for name in os.listdir(data_dir):
+        fp = os.path.join(data_dir, name)
+        if os.path.isfile(fp):
+            files.append(fp)
+    files.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    return files
+
 
 def main():
     """主函数"""
@@ -137,13 +189,72 @@ def main():
                        help='指定要排除的属性词条 (例如: 特攻治疗加持 专精治疗加持)')
     parser.add_argument('--match-count', '-mc', type=int, default=1,
                        help='模组需要包含的指定词条数量 (默认: 1)')
+    parser.add_argument('--use-last-data', '-uld', action='store_true',
+                       help='使用 data/latest_vdata.bin 作为输入，跳过抓包')
+    parser.add_argument('--select-data', '-sd', action='store_true',
+                       help='从 data 目录选择历史数据文件解析，跳过抓包')
 
     
     args = parser.parse_args()
     
     # 设置日志系统
     setup_logging(debug_mode=args.debug)
-        
+    
+    # 离线数据模式: 使用最近一次或手动选择
+    if args.use_last_data or args.select_data:
+        parser_for_info = ModuleParser()
+        if args.use_last_data:
+            latest_path = os.path.join(ensure_data_dir(), 'latest_vdata.bin')
+            logger.info(f"使用最近一次数据: {latest_path}")
+            v_data = load_vdata_from_file(latest_path)
+            if not v_data:
+                logger.error("未找到最近一次数据或文件损坏")
+                return
+            parser_for_info.parse_module_info(
+                v_data=v_data,
+                category=args.category,
+                attributes=args.attributes,
+                exclude_attributes=args.exclude_attributes,
+                match_count=args.match_count
+            )
+            return
+        else:
+            files = list_data_files()
+            if not files:
+                logger.error("data 目录下未找到可用数据文件")
+                return
+            print("=== 可用数据文件 ===")
+            for idx, fp in enumerate(files):
+                ts = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(fp)))
+                print(f"  {idx:2d}. {os.path.basename(fp)}  (修改时间: {ts})")
+            print()
+            while True:
+                try:
+                    choice = input("请输入要使用的数据编号: ").strip()
+                    index = int(choice)
+                    if 0 <= index < len(files):
+                        selected = files[index]
+                        logger.info(f"使用数据文件: {selected}")
+                        v_data = load_vdata_from_file(selected)
+                        if not v_data:
+                            logger.error("读取所选数据失败")
+                            return
+                        parser_for_info.parse_module_info(
+                            v_data=v_data,
+                            category=args.category,
+                            attributes=args.attributes,
+                            exclude_attributes=args.exclude_attributes,
+                            match_count=args.match_count
+                        )
+                        return
+                    else:
+                        print(f"无效编号: {index}")
+                except ValueError:
+                    print("请输入有效数字!")
+                except KeyboardInterrupt:
+                    print("\n用户取消选择")
+                    return
+
     # 获取网络接口列表
     interfaces = get_network_interfaces()
     
